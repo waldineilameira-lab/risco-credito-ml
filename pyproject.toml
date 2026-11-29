@@ -1,0 +1,14 @@
+# ============================================================
+# Padrão de qualidade de código do projeto (Ruff)
+# O VS Code (extensão Ruff) lê este arquivo automaticamente.
+# Verificação manual no terminal: ruff check notebooks/
+# ============================================================
+
+[tool.ruff]
+line-length = 88          # limite de caracteres por linha (padrão Black/PEP 8 estendido)
+target-version = "py313"  # versão do Python usada no projeto
+
+[tool.ruff.lint]
+# E/W: estilo PEP 8 | F: erros lógicos (Pyflakes) | I: ordem dos imports
+# B: armadilhas comuns (Bugbear) | N: nomenclatura PEP 8 | UP: sintaxe moderna
+select = ["E", "W", "F", "I", "B", "N", "UP"]
