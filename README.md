@@ -3,7 +3,7 @@
 > Projeto avaliativo do curso **Machine Learning e Visão Computacional [T5]** (SENAI/SC)
 > Autor: **Waldinei Lameira Rosa** · [github.com/waldineilameira-lab](https://github.com/waldineilameira-lab)
 
-Pipeline completo de Ciência de Dados para **prever a inadimplência** de clientes bancários (`loan_status = 1`), comparar dois algoritmos clássicos e recomendar, com base no **impacto financeiro dos erros**, qual deve ir para produção.
+Pipeline completo de Ciência de Dados para **prever a inadimplência** de clientes bancários (`loan_status = 1`), comparar dois algoritmos clássicos, recomendar, com base no **impacto financeiro dos erros**, qual deve ir para produção e **disponibilizá-lo em uma API REST com FastAPI**.
 
 ---
 
@@ -16,6 +16,7 @@ Pipeline completo de Ciência de Dados para **prever a inadimplência** de clien
 | **Impacto financeiro** | Reduz o custo dos erros de **USD 15,5 mi** (aprovar todos) para **USD 3,66 mi**: economia de **76%** no conjunto de teste |
 | **Comparação com o KNN (`k = 11`)** | USD 312 mil a menos em custo de erros e **4 vezes menos bons clientes recusados** (120 contra 485) |
 | **Diferencial** | Interpretável: o banco consegue explicar por que um crédito foi negado |
+| **Produção** | Pipeline serializado com **joblib**, limiar de decisão calibrado pelo custo e **API FastAPI** com `GET /health` e `POST /predict` |
 
 **Por que a decisão é financeira e não pela acurácia:** aprovar um mau pagador (Falso Negativo) custa em média **USD 10.954** (o valor emprestado), enquanto recusar um bom pagador (Falso Positivo) custa **USD 987** (um ano de juros não recebidos). O Falso Negativo é **11,1 vezes mais caro**.
 
@@ -40,9 +41,17 @@ risco-credito-ml/
 │   └── raw/
 │       └── credit_risk_dataset.csv     # base original (não editada)
 ├── notebooks/
-│   └── pipeline_risco_credito.ipynb    # pipeline completo, Fases 0 a 6
+│   └── pipeline_risco_credito.ipynb    # análise completa, Fases 0 a 6
+├── src/
+│   ├── features.py                     # limpeza e feature (mesmas regras no treino e na API)
+│   └── treinar_modelo.py               # pipeline campeão, calibração do limiar e joblib
+├── models/
+│   └── modelo_risco_credito.joblib     # pipeline + limiar, carregado pela API
+├── app/
+│   ├── schemas.py                      # contratos de entrada e saída (Pydantic)
+│   └── main.py                         # API FastAPI: GET /health e POST /predict
 ├── reports/
-│   └── figures/                        # 13 gráficos exportados pelo notebook
+│   └── figures/                        # 14 gráficos exportados pelo notebook
 ├── .gitignore
 ├── pyproject.toml                      # padrão de qualidade de código (Ruff / PEP 8)
 ├── requirements.txt                    # dependências do projeto
@@ -72,6 +81,19 @@ pip install -r requirements-lock.txt
 # 4. Abrir no VS Code, selecionar o kernel .venv e clicar em "Run All"
 code .
 ```
+
+### Subir a API localmente
+
+```powershell
+# (com o .venv ativo, na raiz do projeto)
+# 1. Gerar o modelo, se models/modelo_risco_credito.joblib ainda não existir
+python -m src.treinar_modelo
+
+# 2. Iniciar o servidor
+uvicorn app.main:app --reload
+```
+
+Abra **http://127.0.0.1:8000/docs** (Swagger UI), escolha `POST /predict`, clique em **Try it out** e em **Execute**. O corpo já vem preenchido com um exemplo.
 
 Todas as etapas com aleatoriedade usam `SEED = 42`, então os resultados são **reprodutíveis**. A execução completa leva cerca de 1 minuto.
 
@@ -179,13 +201,40 @@ Nenhuma etapa que aprende com os dados (SMOTENC e `StandardScaler`) teve acesso 
 
 ---
 
-## 9. Tecnologias
+## 9. API em produção (FastAPI)
 
-Python 3.13 · pandas · NumPy · scikit-learn · imbalanced-learn · Matplotlib · Seaborn · Jupyter (VS Code) · Ruff (PEP 8) · Git/GitHub
+O pipeline campeão (codificação → SMOTENC → One-Hot → Árvore `max_depth = 8`) é treinado por `src/treinar_modelo.py` e salvo com **joblib**, junto com o **limiar de decisão** e o limite de renda do *clipping*. O SMOTENC fica dentro do `Pipeline` do imbalanced-learn, então só atua no treino.
+
+**Limiar calibrado.** O limiar é escolhido em uma **validação separada dentro do treino**, pelo **menor custo financeiro** (calote aprovado = valor emprestado; bom cliente recusado = juros de um ano). O teste é usado só para medir o resultado (notebook, seção 6.7).
+
+| Endpoint | Função |
+|---|---|
+| `GET /health` | Indica se a API está no ar e se o modelo foi carregado (com versão e limiar) |
+| `POST /predict` | Recebe os dados do pedido de crédito e devolve a probabilidade de inadimplência, a classificação de risco e a ação recomendada |
+
+Exemplo de resposta do `POST /predict`:
+
+```json
+{
+  "probabilidade_inadimplencia": 0.8125,
+  "classificacao_risco": "Alto risco",
+  "acao_recomendada": "Negar o crédito ou encaminhar para análise manual",
+  "limiar_decisao": 0.2,
+  "comprometimento_renda": 40.0
+}
+```
+
+Os valores do exemplo são ilustrativos; a resposta real depende do pedido enviado. A entrada é validada pelo Pydantic (`app/schemas.py`): idade entre 18 e 100 anos, renda e valor positivos e categorias restritas às da base. Um pedido inválido recebe erro 422 com a explicação.
 
 ---
 
-## 10. Fluxo de versionamento
+## 10. Tecnologias
+
+Python 3.13 · pandas · NumPy · scikit-learn · imbalanced-learn · joblib · FastAPI · Pydantic · Uvicorn · Matplotlib · Seaborn · Jupyter (VS Code) · Ruff (PEP 8) · Git/GitHub
+
+---
+
+## 11. Fluxo de versionamento
 
 Cada fase foi desenvolvida em uma branch própria e integrada à `main` por Pull Request, com **commits semânticos** (`feat`, `fix`, `style`, `docs`, `chore`):
 
@@ -200,3 +249,4 @@ Cada fase foi desenvolvida em uma branch própria e integrada à `main` por Pull
 | `fase/avaliacao` | Matrizes de confusão, custo dos erros e veredito |
 | `style/padronizacao-codigo` | Padronização PEP 8 com Ruff (0 erros e 0 avisos) |
 | `docs/readme` | Documentação final |
+| `feat/api-fastapi` | `src/` reutilizável, pipeline serializado com joblib, limiar calibrado e API FastAPI |

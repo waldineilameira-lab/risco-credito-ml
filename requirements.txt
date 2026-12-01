@@ -17,5 +17,10 @@ seaborn>=0.13        # Gráficos estatísticos (heatmap de correlação, countpl
 scikit-learn>=1.4    # Split, StandardScaler, KNN, Árvore de Decisão, métricas
 imbalanced-learn>=0.12  # SMOTE / RandomUnderSampler (balanceamento só no treino)
 
+# --- API e serialização do modelo ---
+joblib>=1.4          # salva e carrega o pipeline treinado (models/*.joblib)
+fastapi>=0.115       # API REST com documentação automática (/docs)
+uvicorn[standard]>=0.30  # servidor que executa a API
+
 # --- Ambiente de notebook no VS Code ---
 ipykernel>=6.29      # Permite o VS Code usar o .venv como kernel do Jupyter
